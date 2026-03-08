@@ -1,0 +1,11 @@
+anthropic
+google-genai
+click
+python-dotenv
+python-docx
+python-pptx
+openpyxl
+xlrd
+odfpy
+striprtf
+pdfplumber
