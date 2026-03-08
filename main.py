@@ -71,12 +71,12 @@ def main(source_dir: Path, output_dir: Path, force: bool, model: str) -> None:
             continue
 
         try:
-            summary = summarize(content, model)
+            summary, tags = summarize(content, model)
         except Exception as exc:
             logger.warning("WARN    %s  summarization failed: %s", relative, exc)
-            summary = ""
+            summary, tags = "", []
 
-        write_md(doc_path, output_dir, source_dir, summary)
+        write_md(doc_path, output_dir, source_dir, summary, tags)
         logger.info("WROTE   %s", out_path.relative_to(output_dir))
         processed += 1
         if not summary:

@@ -1,25 +1,61 @@
 import base64
+import json
 import logging
 import os
+import re
 
 import anthropic
 
 logger = logging.getLogger(__name__)
 
-PROMPT = "Summarize this document in 2-3 paragraphs. Be concise and capture the key information."
+PROMPT = """\
+Summarize this document in 2-3 paragraphs and generate up to 5 descriptive tags.
+
+Tags must be:
+- Lowercase and hyphenated (e.g. "project-management", "quarterly-report")
+- Specific and meaningful — never use generic terms like "document", "file", or "text"
+- A mix of topic tags (subject matter) and one type tag (what kind of document it is)
+
+Respond with JSON only, no markdown fencing:
+{"summary": "...", "tags": ["tag1", "tag2"]}\
+"""
 
 
-def summarize(content: dict, model: str) -> str:
-    """Call the appropriate AI API and return a summary string.
+def summarize(content: dict, model: str) -> tuple:
+    """Call the appropriate AI API and return (summary, tags).
 
     Args:
         content: {"type": "bytes", "data": bytes} for PDFs,
                  {"type": "text", "data": str} for everything else
         model: Model ID — prefix "gemini-" routes to Gemini, else Anthropic
+
+    Returns:
+        Tuple of (summary_str, tags_list)
     """
     if _is_gemini(model):
-        return _summarize_gemini(content, model)
-    return _summarize_anthropic(content, model)
+        raw = _summarize_gemini(content, model)
+    else:
+        raw = _summarize_anthropic(content, model)
+    return _parse_response(raw)
+
+
+def _parse_response(raw: str) -> tuple:
+    """Extract summary and tags from the JSON response.
+
+    Falls back gracefully if the model doesn't return valid JSON.
+    """
+    # Strip accidental markdown code fences
+    cleaned = re.sub(r"^```[a-z]*\n?", "", raw.strip(), flags=re.MULTILINE)
+    cleaned = re.sub(r"```$", "", cleaned.strip())
+    try:
+        data = json.loads(cleaned)
+        summary = str(data.get("summary", "")).strip()
+        raw_tags = data.get("tags", [])
+        tags = [str(t).strip() for t in raw_tags if str(t).strip()][:5]
+        return summary, tags
+    except (json.JSONDecodeError, AttributeError):
+        logger.warning("Could not parse JSON from model response; using raw text as summary")
+        return raw.strip(), []
 
 
 def _is_gemini(model: str) -> bool:
